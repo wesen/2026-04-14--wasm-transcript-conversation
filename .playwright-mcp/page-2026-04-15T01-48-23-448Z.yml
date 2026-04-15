@@ -1,0 +1,37 @@
+- generic [ref=e2]:
+  - heading "🔧 JSON Flattener" [level=1] [ref=e3]
+  - paragraph [ref=e4]: Flatten nested JSON structures to dot-notation key-value pairs
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - generic [ref=e7]: "Separator:"
+      - textbox "Separator:" [ref=e8]: .
+    - generic [ref=e9]:
+      - generic [ref=e10]: "Prefix:"
+      - textbox "Prefix:" [ref=e11]:
+        - /placeholder: optional
+    - generic [ref=e12]:
+      - checkbox "Use brackets for arrays" [ref=e13] [cursor=pointer]
+      - generic [ref=e14]: Use brackets for arrays
+    - generic [ref=e15]:
+      - checkbox "Pretty print" [checked] [ref=e16] [cursor=pointer]
+      - generic [ref=e17]: Pretty print
+    - button "Flatten JSON" [active] [ref=e18] [cursor=pointer]
+    - button "Clear" [ref=e19] [cursor=pointer]
+  - generic [ref=e20]:
+    - generic [ref=e21]:
+      - generic [ref=e22]:
+        - text: Input (Nested JSON)
+        - button "Copy" [ref=e23] [cursor=pointer]
+      - 'textbox "{\"user\": {\"name\": \"John\", \"address\": {\"city\": \"NYC\"}}, \"items\": [\"a\", \"b\"]}" [ref=e25]'
+    - generic [ref=e26]:
+      - generic [ref=e27]:
+        - text: Output (Flattened)
+        - button "Copy" [ref=e28] [cursor=pointer]
+      - textbox "Flattened JSON will appear here..." [ref=e30]: "{ \"items.0\": \"a\", \"items.1\": \"b\", \"user.address.city\": \"NYC\", \"user.name\": \"John\" }"
+  - generic [ref=e31]:
+    - heading "Load Example:" [level=3] [ref=e32]
+    - button "Simple Object" [ref=e33] [cursor=pointer]
+    - button "Nested Object" [ref=e34] [cursor=pointer]
+    - button "With Array" [ref=e35] [cursor=pointer]
+    - button "Complex" [ref=e36] [cursor=pointer]
+  - paragraph [ref=e37]: Running entirely in your browser using WebAssembly (WASM). No data is sent to any server.

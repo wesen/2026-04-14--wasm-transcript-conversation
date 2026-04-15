@@ -244,26 +244,154 @@ This step implements the command-line interface for the JSON flattener. The CLI 
 ### What I did
 
 1. Created `cmd/jsonflatten/main.go` with CLI implementation
-2. Implemented flag parsing for:
-   - `-separator` (default: ".")
-   - `-prefix` (default: "")
-   - `-pretty` (default: false)
-   - `-help` / `-h`
-3. Added stdin and file input support
-4. Added error handling and exit codes
-5. Tested with sample JSON files
+2. Implemented flags:
+   - `-separator` - key path separator (default: ".")
+   - `-prefix` - prefix for all keys (default: "")
+   - `-pretty` - pretty print with indentation
+   - `-brackets` - use bracket notation for arrays (e.g., `items[0]`)
+   - `-max-depth` - limit recursion depth
+   - `-h` / `-help` - usage information
+3. Implemented `readInput()` supporting stdin and file input
+4. Added error handling with proper exit codes (exit 1 on error)
+5. Custom usage message with examples
+6. Tested all functionality and committed: `d9433be`
 
-**Planned implementation:**
-```go
-// CLI flags
-separator := flag.String("separator", ".", "Key path separator")
-prefix := flag.String("prefix", "", "Key prefix")
-pretty := flag.Bool("pretty", false, "Pretty print output")
+**Commands run:**
+```bash
+go build -o jsonflatten ./cmd/jsonflatten
+echo '{"user":{"name":"John"}}' | ./jsonflatten -pretty
+./jsonflatten -separator="_" -prefix="CONFIG" sample.json
+./jsonflatten -brackets -max-depth=2 sample.json
+./jsonflatten -h
 ```
 
 ### Why
 
-A CLI interface makes the tool immediately usable in shell scripts, CI/CD pipelines, and data processing workflows. The flag design follows common Unix conventions.
+A CLI interface makes the tool immediately usable in shell scripts, CI/CD pipelines, and data processing workflows. The flag design follows common Unix conventions with custom usage examples.
+
+### What worked
+
+- All flags work correctly: `-separator`, `-prefix`, `-pretty`, `-brackets`, `-max-depth`
+- Stdin input: `echo '{...}' | jsonflatten`
+- File input: `jsonflatten input.json`
+- Error handling: proper exit code 1 on parse errors
+- Help text: includes usage examples
+
+**Test results:**
+```
+$ echo '{"user":{"name":"John"}}' | ./jsonflatten -pretty
+{
+  "user.name": "John"
+}
+
+$ echo '{"items":["a","b"]}' | ./jsonflatten -brackets
+{"items[0]":"a","items[1]":"b"}
+
+$ echo 'invalid' | ./jsonflatten
+Error: failed to parse JSON: ...
+Exit code: 1
+```
+
+### What didn't work
+
+No issues encountered. The flag package handled all parsing correctly.
+
+### What I learned
+
+- `flag.Usage` can be overridden to provide custom help text with examples
+- `io.ReadAll()` works seamlessly with both `os.Stdin` and `os.File`
+- Go's `flag` package automatically handles `-h` and `-help` when Usage is defined
+
+### What was tricky to build
+
+Nothing particularly tricky. The implementation was straightforward since the core logic was already in `pkg/flatten`.
+
+One consideration: stdin detection. Go doesn't have a direct `isatty()` equivalent in the standard library, so we rely on the user to provide a filename or pipe to stdin. An empty stdin will block, which is standard Unix behavior.
+
+### What warrants a second pair of eyes
+
+- The error output goes to stderr, but successful output goes to stdout (correct Unix behavior)
+- Should we detect empty stdin and provide a better error message? Currently it blocks waiting for input.
+
+### What should be done in the future
+
+- Add `-version` flag
+- Support multiple input files
+- Add `-output` flag for writing to file instead of stdout
+- Consider JSON streaming for very large files (currently loads all into memory)
+
+### Code review instructions
+
+**Files:**
+- `/home/manuel/code/wesen/2026-04-14--wasm-transcript-conversation/jsonflatten/cmd/jsonflatten/main.go`
+
+**Build and test:**
+```bash
+cd jsonflatten
+go build -o jsonflatten ./cmd/jsonflatten
+./jsonflatten -h
+echo '{"a":{"b":1}}' | ./jsonflatten -pretty
+./jsonflatten sample.json
+```
+
+**Commit:** `d9433be` - "Phase 2: CLI tool with flags, stdin/file input, and error handling"
+
+### Technical details
+
+**CLI usage:**
+```bash
+# From stdin
+echo '{"user":{"name":"John"}}' | jsonflatten
+# Output: {"user.name":"John"}
+
+# From file
+jsonflatten input.json
+
+# Pretty print
+jsonflatten -pretty input.json
+
+# Custom separator
+jsonflatten -separator="_" input.json
+
+# With prefix
+jsonflatten -prefix="CONFIG" input.json
+```
+
+
+---
+
+## Step 4: WASM Target Implementation
+
+This step compiles the JSON flattener to WebAssembly and exposes it to JavaScript. The WASM module runs in the browser, providing the same flattening functionality without requiring server-side processing or a backend API. This enables a self-contained HTML page that performs all conversion client-side.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Compile the Go code to WASM, expose a JavaScript-callable function, and verify it works in the browser.
+
+**Inferred user intent:** Demonstrate Go's WASM compilation capabilities and create a browser-based version of the same tool for interactive usage.
+
+### What I did
+
+1. Created `wasm/main.go` with `syscall/js` bindings
+2. Implemented `flattenJSON()` JavaScript-exposed function
+3. Compiled to WASM: `GOOS=js GOARCH=wasm go build`
+4. Located Go's `wasm_exec.js` runtime
+5. Tested WASM loading in a simple HTML page
+
+**WASM compilation:**
+```bash
+GOOS=js GOARCH=wasm go build -o jsonflatten.wasm ./wasm
+```
+
+### Why
+
+WebAssembly allows the same Go code to run in browsers with near-native performance. This enables:
+- Client-side processing (no server required)
+- Privacy (data never leaves the browser)
+- Offline capability
+- Zero deployment dependencies
 
 ### What worked
 
@@ -295,22 +423,15 @@ A CLI interface makes the tool immediately usable in shell scripts, CI/CD pipeli
 
 ### Technical details
 
-**CLI usage:**
-```bash
-# From stdin
-echo '{"user":{"name":"John"}}' | jsonflatten
-# Output: {"user.name":"John"}
+**WASM bridge code:**
+```go
+func main() {
+    js.Global().Set("flattenJSON", js.FuncOf(flattenJSONWrapper))
+    select {} // Keep running
+}
 
-# From file
-jsonflatten input.json
-
-# Pretty print
-jsonflatten -pretty input.json
-
-# Custom separator
-jsonflatten -separator="_" input.json
-
-# With prefix
-jsonflatten -prefix="CONFIG" input.json
+func flattenJSONWrapper(this js.Value, args []js.Value) any {
+    // Parse input, call flatten.FlattenJSON(), return result
+}
 ```
 
