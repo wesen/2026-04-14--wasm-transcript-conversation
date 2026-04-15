@@ -1,0 +1,6 @@
+root: remarquee/ttmp
+defaults:
+    owners: []
+    intent: ""
+filenamePrefixPolicy: ""
+vocabulary: remarquee/ttmp/vocabulary.yaml
