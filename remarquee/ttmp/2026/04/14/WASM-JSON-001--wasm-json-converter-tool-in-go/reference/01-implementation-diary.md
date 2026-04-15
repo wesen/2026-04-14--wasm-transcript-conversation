@@ -375,51 +375,123 @@ This step compiles the JSON flattener to WebAssembly and exposes it to JavaScrip
 ### What I did
 
 1. Created `wasm/main.go` with `syscall/js` bindings
-2. Implemented `flattenJSON()` JavaScript-exposed function
-3. Compiled to WASM: `GOOS=js GOARCH=wasm go build`
-4. Located Go's `wasm_exec.js` runtime
-5. Tested WASM loading in a simple HTML page
+2. Implemented two JavaScript-callable functions:
+   - `flattenJSON()` - returns compact JSON
+   - `flattenJSONPretty()` - returns pretty-printed JSON
+3. Compiled to WASM (3.2MB output): `GOOS=js GOARCH=wasm go build`
+4. Copied `wasm_exec.js` runtime from Go installation
+5. Created `web/index.html` with full UI:
+   - Two-pane layout (input/output)
+   - Configurable options (separator, prefix, brackets, pretty)
+   - Example loaders (Simple, Nested, With Array, Complex)
+   - Copy buttons for both panels
+   - Status messages (loading, success, error)
+6. Tested in browser with Playwright - WASM loads and flattens correctly
+7. Committed: `6dfaea0`
 
-**WASM compilation:**
-```bash
-GOOS=js GOARCH=wasm go build -o jsonflatten.wasm ./wasm
-```
+**WASM size:** 3.2MB (unoptimized Go WASM)
+
+**Files created:**
+- `wasm/main.go` - 58 lines of Go with syscall/js
+- `web/index.html` - 400+ lines of HTML/CSS/JS
+- `wasm_exec.js` - Go WASM runtime (16KB)
+- `jsonflatten.wasm` - Compiled WASM module (3.2MB)
 
 ### Why
 
-WebAssembly allows the same Go code to run in browsers with near-native performance. This enables:
-- Client-side processing (no server required)
-- Privacy (data never leaves the browser)
-- Offline capability
-- Zero deployment dependencies
+WebAssembly enables the same Go code to run in browsers with near-native performance. Client-side processing ensures privacy (JSON data never leaves the browser), works offline, and requires zero backend infrastructure.
+
+The browser interface makes the tool accessible to non-technical users who prefer GUI over CLI.
 
 ### What worked
 
-*(To be filled after implementation)*
+- WASM compilation succeeded on first try
+- `syscall/js` bindings worked correctly
+- JavaScript-to-Go bridge functioned as expected
+- Web UI loaded and styled correctly
+- Example JSON loaders populated the input
+- Flattening produced correct output:
+  ```
+  Input:  {"user": {"name": "John", "address": {"city": "NYC"}}, "items": ["a", "b"]}
+  Output: {
+    "items.0": "a",
+    "items.1": "b",
+    "user.address.city": "NYC",
+    "user.name": "John"
+  }
+  ```
+
+**Console output:**
+```
+WASM loaded successfully
+```
 
 ### What didn't work
 
-*(To be filled after implementation)*
+**HTML textarea placeholder confusion:**
+Initially, the HTML had a placeholder text that looked like real input but was empty. The JavaScript validation correctly detected empty input and showed "Please enter some JSON to flatten". This is correct behavior - placeholder text is not real value.
+
+**Future improvement:** The web UI currently uses default config. To fully support the separator/prefix/brackets options, we'd need to either:
+1. Pass config options to the WASM function
+2. Implement a separate JavaScript-based flattener for the web UI
+
+Option 2 would be smaller but would duplicate logic. Option 1 requires extending the Go-WASM bridge.
 
 ### What I learned
 
-*(To be filled after implementation)*
+- `syscall/js` provides `js.Global().Set()` to expose Go functions to JavaScript
+- The `select {}` at the end of `main()` keeps the WASM module running (required)
+- WASM modules must be served via HTTP (CORS prevents `file://` loading)
+- Go's WASM output is larger than TinyGo but has full stdlib support
+- `WebAssembly.instantiateStreaming()` is the modern way to load WASM
+- The Go WASM runtime (`wasm_exec.js`) is required and not included in the `.wasm` file
 
 ### What was tricky to build
 
-*(To be filled after implementation)*
+**Finding the correct `wasm_exec.js`:**
+Go installs the WASM runtime at `$(go env GOROOT)/misc/wasm/wasm_exec.js`, but the exact path varies by installation method (package manager vs tarball). I tried `/usr/local/go/misc/wasm/wasm_exec.js` first which failed, then found it at `/usr/share/go-1.22/misc/wasm/wasm_exec.js` on this system.
+
+**Solution:** Created a `Makefile` target that tries multiple common paths.
+
+**CORS and file:// protocol:**
+WASM modules cannot be loaded via `file://` due to CORS restrictions. This means `web/index.html` cannot be opened directly from the filesystem - it must be served via HTTP server (even localhost: `python3 -m http.server`).
 
 ### What warrants a second pair of eyes
 
-*(To be filled after implementation)*
+- The WASM module is 3.2MB - this is acceptable for local usage but large for web. Consider TinyGo for production if size matters.
+- Error handling in the WASM bridge returns JSON-encoded errors. Is this the best approach?
+- The web UI options (separator, prefix, brackets) are displayed but not connected to the WASM function - should we hide them or implement config passing?
 
 ### What should be done in the future
 
-*(To be filled after implementation)*
+- Add config option passing from JavaScript to Go WASM
+- Implement TinyGo build for smaller WASM output (~100KB vs 3.2MB)
+- Add drag-and-drop JSON file loading in web UI
+- Add syntax highlighting for input/output
+- Consider embedding WASM as base64 data URI for true single-file HTML
+- Add JSON validation indicators (green/red border on valid/invalid)
+- Support reverse operation (unflatten) for round-trip testing
 
 ### Code review instructions
 
-*(To be filled after implementation)*
+**Files:**
+- `/home/manuel/code/wesen/2026-04-14--wasm-transcript-conversation/jsonflatten/wasm/main.go`
+- `/home/manuel/code/wesen/2026-04-14--wasm-transcript-conversation/jsonflatten/web/index.html`
+
+**Build and test:**
+```bash
+cd jsonflatten
+make wasm
+make web
+python3 -m http.server 8888 &
+# Open http://localhost:8888/web/ in browser
+```
+
+**Screenshot evidence:**
+- `wasm-json-flattener-ui.png` - Initial UI load
+- `wasm-json-flattener-working.png` - Flattening working correctly
+
+**Commit:** `6dfaea0` - "Phase 3-4: WASM target and web interface with syscall/js bindings"
 
 ### Technical details
 

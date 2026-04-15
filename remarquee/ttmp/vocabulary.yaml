@@ -1,3 +1,14 @@
-topics: []
+topics:
+    - slug: go
+      description: Go programming language
+    - slug: wasm
+      description: WebAssembly
+    - slug: json
+      description: JSON data format
+    - slug: cli
+      description: Command-line interface
+    - slug: web
+      description: Web/browser technologies
 docTypes: []
 intent: []
+status: []
