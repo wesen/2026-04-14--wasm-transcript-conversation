@@ -74,11 +74,17 @@ make all
 # Build CLI only
 make build
 
-# Build WASM only
+# Build WASM only (standard Go - 3.1MB)
 make wasm
 
-# Build web components
+# Build WASM only (TinyGo - ~171KB, 95% smaller)
+make wasm-tiny
+
+# Build web components (standard Go)
 make web
+
+# Build web components (TinyGo)
+make web-tiny
 
 # Run tests
 make test
@@ -90,6 +96,17 @@ make fmt
 make clean
 ```
 
+### TinyGo vs Standard Go WASM
+
+| Compiler | Size | Best For |
+|----------|------|----------|
+| Standard Go | ~3.1 MB | Full stdlib, familiar `syscall/js` API |
+| TinyGo | ~171 KB | Web distribution, embedded systems |
+
+Use **TinyGo** when binary size matters. Use **standard Go** when you need full standard library support.
+
+**Note:** TinyGo is downloaded automatically on first use (`make wasm-tiny`). It's not included in the repository (see `.gitignore`).
+
 ## Project Structure
 
 ```
@@ -99,15 +116,20 @@ jsonflatten/
 ├── pkg/flatten/           # Core flattening logic
 │   ├── flatten.go         # Algorithm implementation
 │   └── flatten_test.go    # Unit tests
-├── wasm/                  # WASM entry point
+├── wasm/                  # WASM (Standard Go - 3.1MB)
 │   └── main.go            # syscall/js bindings
+├── wasm-tiny/             # WASM (TinyGo - 171KB)
+│   └── main.go            # //go:export bindings
 ├── web/                   # Web interface
-│   └── index.html         # Browser UI
+│   ├── index.html         # Standard Go UI
+│   └── tinygo.html        # TinyGo UI with WASI polyfill
 ├── Makefile               # Build automation
-├── README.md              # This file
+├── README.md              # Documentation
 ├── go.mod                 # Go module
+├── .gitignore             # Excludes tools/, binaries
 ├── wasm_exec.js           # Go WASM runtime (copied from GOROOT)
-└── jsonflatten.wasm       # Compiled WASM module
+├── jsonflatten.wasm       # Compiled WASM (Standard Go)
+└── jsonflatten-tiny.wasm  # Compiled WASM (TinyGo, 95% smaller)
 ```
 
 ## API

@@ -1,11 +1,12 @@
 # Makefile for jsonflatten
-# Builds CLI binary, WASM module, and provides development utilities
+# Builds CLI binary, WASM module (standard Go and TinyGo), and provides development utilities
 
-.PHONY: all build wasm web test clean fmt lint install help
+.PHONY: all all-tiny build wasm wasm-tiny web web-tiny test clean fmt lint install help
 
-# Binary name
+# Binary names
 BINARY_NAME=jsonflatten
 WASM_NAME=jsonflatten.wasm
+WASM_TINY_NAME=jsonflatten-tiny.wasm
 
 # Go parameters
 GOCMD=go
@@ -14,22 +15,50 @@ GOTEST=$(GOCMD) test
 GOFMT=gofmt
 GOGET=$(GOCMD) get
 
+# TinyGo parameters
+TINYGO_VERSION=0.40.1
+TINYGO_DIR=./tools
+TINYGO=$(TINYGO_DIR)/bin/tinygo
+TINYGO_FLAGS=-gc=leaking -no-debug
+
 # Build flags
 LDFLAGS=-ldflags "-s -w"
 
 # Default target
 all: build wasm
 
+# Build everything including TinyGo
+all-tiny: build wasm wasm-tiny
+
 # Build CLI binary for current platform
 build:
 	$(GOBUILD) $(LDFLAGS) -o $(BINARY_NAME) ./cmd/jsonflatten
 	@echo "Built: $(BINARY_NAME)"
 
-# Build WASM module
+# Build WASM module (standard Go - 3.1MB)
 wasm:
 	GOOS=js GOARCH=wasm $(GOBUILD) -o $(WASM_NAME) ./wasm
-	@echo "Built: $(WASM_NAME)"
+	@echo "Built: $(WASM_NAME) (standard Go)"
 	@ls -lh $(WASM_NAME)
+
+# Download and install TinyGo locally
+install-tinygo:
+	@if [ ! -f $(TINYGO) ]; then \
+		echo "Downloading TinyGo $(TINYGO_VERSION)..."; \
+		mkdir -p $(TINYGO_DIR); \
+		curl -L -o /tmp/tinygo.tar.gz https://github.com/tinygo-org/tinygo/releases/download/v$(TINYGO_VERSION)/tinygo$(TINYGO_VERSION).linux-amd64.tar.gz; \
+		tar -xzf /tmp/tinygo.tar.gz -C $(TINYGO_DIR) --strip-components=1; \
+		rm /tmp/tinygo.tar.gz; \
+		echo "TinyGo installed to $(TINYGO)"; \
+	else \
+		echo "TinyGo already installed at $(TINYGO)"; \
+	fi
+
+# Build WASM module (TinyGo - ~171KB)
+wasm-tiny: install-tinygo
+	$(TINYGO) build -o $(WASM_TINY_NAME) -target wasm-unknown $(TINYGO_FLAGS) ./wasm-tiny/
+	@echo "Built: $(WASM_TINY_NAME) (TinyGo)"
+	@ls -lh $(WASM_TINY_NAME)
 
 # Copy wasm_exec.js to project directory (run once)
 wasm-exec-js:
@@ -40,8 +69,13 @@ wasm-exec-js:
 
 # Build everything including web dependencies
 web: wasm wasm-exec-js
-	@echo "Web build complete. Serve with: python3 -m http.server 8888"
+	@echo "Web build complete (standard Go). Serve with: python3 -m http.server 8888"
 	@echo "Then open: http://localhost:8888/web/"
+
+# Build with TinyGo
+web-tiny: wasm-tiny
+	@echo "Web build complete (TinyGo). Serve with: python3 -m http.server 8888"
+	@echo "Then open: http://localhost:8888/web/tinygo.html"
 
 # Run all tests
 test:

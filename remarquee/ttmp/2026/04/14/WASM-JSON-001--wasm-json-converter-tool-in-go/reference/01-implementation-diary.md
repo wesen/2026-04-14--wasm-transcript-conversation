@@ -507,3 +507,210 @@ func flattenJSONWrapper(this js.Value, args []js.Value) any {
 }
 ```
 
+
+---
+
+## Step 5: TinyGo WASM Implementation (Bonus)
+
+This step explores using TinyGo instead of standard Go for WASM compilation. TinyGo produces significantly smaller binaries at the cost of a different JavaScript interop API and limited standard library support.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Use tinygo?"
+
+**Assistant interpretation:** Investigate TinyGo as an alternative to standard Go for WASM compilation, comparing binary sizes and interop approaches.
+
+**Inferred user intent:** Understand the tradeoffs between TinyGo and standard Go for browser-based WASM, particularly regarding file size which is important for web distribution.
+
+### What I did
+
+1. Installed TinyGo 0.40.1 (latest version supporting Go 1.25)
+2. Attempted to build existing WASM code - failed due to `syscall/js` incompatibility
+3. Researched TinyGo's WASM interop model (`//go:export` vs `syscall/js`)
+4. Created new `wasm-tiny/main.go` with TinyGo-compatible exports:
+   - `//go:export flattenJSON` - exports function to JavaScript
+   - `//go:export getOutputBuffer` - exports helper for memory access
+   - Direct WASM memory manipulation via pointers
+5. Built with: `tinygo build -target wasm-unknown -gc=leaking -no-debug`
+6. **Result: 171KB** (vs 3.1MB for standard Go) - **95% size reduction!**
+7. Created `web/tinygo.html` with WASI polyfill and memory-based interop
+8. Updated Makefile with `wasm-tiny` and `web-tiny` targets
+9. Updated README with TinyGo comparison table
+10. Copied all source files to ticket `sources/` directory for archival
+
+**Commands run:**
+```bash
+# Install TinyGo 0.40.1
+cd /tmp && wget https://github.com/tinygo-org/tinygo/releases/download/v0.40.1/tinygo0.40.1.linux-amd64.tar.gz
+tar -xzf tinygo0.40.1.linux-amd64.tar.gz
+mkdir -p jsonflatten/tools && cp -r /tmp/tinygo/* jsonflatten/tools/
+
+# Build with TinyGo
+./tools/bin/tinygo build -o jsonflatten-tiny.wasm -target wasm-unknown -gc=leaking -no-debug ./wasm-tiny/
+
+# Compare sizes
+ls -lh jsonflatten*.wasm
+# Standard Go: 3.1M
+# TinyGo: 171K
+```
+
+### Why
+
+TinyGo is designed for constrained environments (microcontrollers, WebAssembly) and uses LLVM to produce optimized, small binaries. The tradeoff is limited standard library support and a different interop model.
+
+### What worked
+
+- TinyGo 0.40.1 installed and working with Go 1.25
+- Successfully compiled the flatten package with TinyGo
+- Achieved dramatic size reduction: **171KB vs 3.1MB (95% smaller)**
+- `//go:export` directive correctly exported functions
+- WASI polyfill provided sufficient runtime for the module
+- Memory-based interop worked correctly
+
+**Binary size comparison:**
+```
+Standard Go:  3,226,548 bytes (3.1 MB)
+TinyGo:         174,816 bytes (171 KB)
+Reduction:      3,051,732 bytes (94.6% smaller)
+```
+
+### What didn't work
+
+**`syscall/js` incompatibility:**
+TinyGo does not support Go's `syscall/js` package. The initial attempt to build `./wasm` with TinyGo failed because it imports `syscall/js`.
+
+**Solution:** Created separate `wasm-tiny/` directory with TinyGo-compatible code using `//go:export` instead.
+
+**WASI imports:**
+Even with `-target wasm-unknown`, TinyGo still imports some WASI functions (`fd_write`, `fd_close`, etc.).
+
+**Solution:** Implemented a minimal WASI polyfill in JavaScript that satisfies these imports without full WASI runtime.
+
+### What I learned
+
+1. **TinyGo vs Standard Go interop models:**
+   - Standard Go: `syscall/js` with `js.Value` objects, garbage collected
+   - TinyGo: `//go:export` with raw memory pointers, manual memory management
+
+2. **Memory layout in TinyGo WASM:**
+   - Data is passed via pointers to WASM linear memory
+   - JavaScript writes to memory, calls exported function, reads result from memory
+   - No automatic string conversion - manual encoding/decoding required
+
+3. **Build flags for smallest binary:**
+   - `-target wasm-unknown` - bare WASM without WASI (still has some imports)
+   - `-gc=leaking` - simple garbage collector (no GC runtime overhead)
+   - `-no-debug` - strip debug symbols
+
+4. **WASI polyfill requirements:**
+   ```javascript
+   const wasiPolyfill = {
+       fd_write: (fd, iovs, iovsLen, nwritten) => { /* console output */ },
+       fd_close: () => 0,
+       proc_exit: (code) => { /* handle exit */ }
+   };
+   ```
+
+### What was tricky to build
+
+**Memory management:**
+TinyGo's `//go:export` requires manual memory handling. The function signature uses raw pointers:
+
+```go
+//go:export flattenJSON
+func flattenJSON(inputPtr *byte, inputLen int32) *byte {
+    // Read from WASM memory
+    input := make([]byte, inputLen)
+    for i := int32(0); i < inputLen; i++ {
+        input[i] = *(*byte)(addUnsafe(inputPtr, i))
+    }
+    // ... process ...
+    // Write to global buffer and return pointer
+    return &outputBuffer[0]
+}
+```
+
+JavaScript side:
+```javascript
+// Write input to WASM memory
+const encoder = new TextEncoder();
+const inputBytes = encoder.encode(input);
+const mem = new Uint8Array(wasmMemory.buffer);
+mem.set(inputBytes, inputOffset);
+
+// Call exported function
+const outputPtr = wasmModule.exports.flattenJSON(inputOffset, inputBytes.length);
+
+// Read output from WASM memory
+const outputView = new Uint8Array(wasmMemory.buffer, outputPtr, maxLen);
+```
+
+This is more complex than standard Go's `syscall/js` where strings are passed directly.
+
+### What warrants a second pair of eyes
+
+- The WASI polyfill is minimal - may not cover all edge cases
+- Memory allocation strategy (fixed offset at end of memory) is simple but not robust
+- Global output buffer (64KB) limits maximum output size
+- No malloc/free from WASM side - could leak memory in more complex scenarios
+
+### What should be done in the future
+
+1. Implement proper malloc/free using TinyGo's exported allocator functions
+2. Add streaming JSON processing for large files
+3. Compare performance between TinyGo and standard Go WASM
+4. Add TinyGo build to CI/CD pipeline
+5. Create automated size regression tests
+
+### Code review instructions
+
+**Files to review:**
+- `/home/manuel/code/wesen/2026-04-14--wasm-transcript-conversation/jsonflatten/wasm-tiny/main.go` - TinyGo entry point
+- `/home/manuel/code/wesen/2026-04-14--wasm-transcript-conversation/jsonflatten/web/tinygo.html` - JavaScript interop
+- `/home/manuel/code/wesen/2026-04-14--wasm-transcript-conversation/jsonflatten/Makefile` - TinyGo build targets
+
+**Build and test:**
+```bash
+cd jsonflatten
+make wasm-tiny
+make web-tiny
+python3 -m http.server 8888
+# Open http://localhost:8888/web/tinygo.html
+```
+
+**Compare sizes:**
+```bash
+ls -lh jsonflatten*.wasm
+# Standard: 3.1M
+# TinyGo: 171K
+```
+
+### Technical details
+
+**TinyGo build command:**
+```bash
+tinygo build \
+    -o jsonflatten-tiny.wasm \
+    -target wasm-unknown \
+    -gc=leaking \
+    -no-debug \
+    ./wasm-tiny/
+```
+
+**Interop comparison:**
+
+| Aspect | Standard Go | TinyGo |
+|--------|-------------|--------|
+| Export directive | `js.Global().Set()` | `//go:export` |
+| Data passing | `js.Value` (strings, objects) | Raw memory pointers |
+| Runtime size | ~3MB | ~171KB |
+| Stdlib support | Full | Limited |
+| GC | Go runtime | `-gc=leaking` or custom |
+
+**Files archived in ticket:**
+- `sources/wasm-tiny/main.go` - TinyGo implementation
+- `sources/web/tinygo.html` - Browser UI for TinyGo version
+- `sources/Makefile` - Build automation
+- `sources/README.md` - Documentation with TinyGo section
+- All Go source code preserved in `sources/`
+

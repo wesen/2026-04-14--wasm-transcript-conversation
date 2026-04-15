@@ -1,0 +1,39 @@
+# Binaries
+jsonflatten
+jsonflatten.wasm
+jsonflatten-tiny.wasm
+*.wasm
+
+# TinyGo toolchain (downloaded on demand)
+tools/
+
+# Go build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test artifacts
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Dependency directories
+vendor/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp files
+*.tmp
+*.bak
+*.log
